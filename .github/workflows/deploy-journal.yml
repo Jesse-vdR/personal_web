@@ -1,19 +1,26 @@
-name: deploy
+name: deploy-journal
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'apps/journal/**'
+      - '.github/workflows/deploy-journal.yml'
   workflow_dispatch:
 
 concurrency:
-  group: deploy-jesse-prod-inspiration
+  group: deploy-jesse-prod-journal
   cancel-in-progress: false
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
+      - name: Stamp commit SHA
+        run: git rev-parse --short HEAD > apps/journal/version.txt
 
       - name: Configure SSH
         env:
@@ -26,7 +33,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
-      - name: Rsync working tree
+      - name: Rsync journal app
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
@@ -35,7 +42,7 @@ jobs:
             --exclude '.git' \
             --exclude '.github' \
             -e "ssh -i ~/.ssh/id_ed25519" \
-            ./ "$SSH_USER@$SSH_HOST:/srv/web/inspiration/repo/"
+            apps/journal/ "$SSH_USER@$SSH_HOST:/srv/web/journal/repo/"
 
       - name: Run deploy.sh
         env:
@@ -43,4 +50,4 @@ jobs:
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           ssh -i ~/.ssh/id_ed25519 "$SSH_USER@$SSH_HOST" \
-            "bash /srv/web/inspiration/repo/scripts/deploy.sh"
+            "bash /srv/web/journal/repo/scripts/deploy.sh"

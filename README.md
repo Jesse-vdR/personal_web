@@ -1,60 +1,76 @@
 # personal_web
 
-Static homepage portal for `jesse.<tld>`. Vanilla HTML/CSS/JS, no build step, no framework.
+Monorepo for Jesse's personal site and apps on [jesselab.space](https://jesselab.space).
 
-Sibling apps it points at:
+This branch (`monorepo-merge`) folds the previous single-purpose repositories into one tree, keeping each project's git history. The live site still deploys from the old per-repo pipelines until this branch is reviewed and merged to `main`.
 
-- `Jesse-vdR/Training-app` — calisthenics + running PWA
-- `Jesse-vdR/journal_app` — text + voice journal PWA
+## Layout
 
-Tracks issue [Jesse-vdR/Jesse#9](https://github.com/Jesse-vdR/Jesse/issues/9) (Phase 4). Sign-in surfaces (Sign in with Google → `api.jesselab.space/v1/auth/google/login`, signed-in name/email, sign-out) and the `/projects` stub were added in [Jesse#25](https://github.com/Jesse-vdR/Jesse/issues/25). The `/profile` page (identity + sign-out + disabled BYOK placeholders) was added in [Jesse#35](https://github.com/Jesse-vdR/Jesse/issues/35).
-
-## Local dev
-
-```bash
-python -m http.server 8001
-# open http://localhost:8001
+```
+.
+├── index.html, app.js, style.css, profile.html, shell/
+│     Apex site — https://jesselab.space
+│     (kept at the repo root; this is the original personal_web tree)
+├── nginx/                      nginx vhost for the apex site
+├── scripts/deploy.sh           server-side publish script for the apex site
+├── apps/
+│   ├── training/               https://training.jesselab.space   (from training-app)
+│   ├── api/                    https://api.jesselab.space       (from personal_api)
+│   ├── journal/                https://journal.jesselab.space   (from journal_app)
+│   └── inspiration/            https://inspiration.jesselab.space (from inspiration_app)
+└── .github/workflows/          path-filtered deploy workflows (main only)
 ```
 
-That's it. No tooling.
+`apps/journal` and `apps/inspiration` are **legacy / archive candidates**. Journaling now happens in Grok Bot, and the inspiration app is a candidate to retire. They are imported with full history so nothing is lost; they can be archived (and the old public repos can be archived) after this merge is accepted. Do not treat them as active product work unless that decision is revisited.
 
-## Deploy
+## App → subdomain → server path
 
-`git push origin main` → GitHub Actions → SSH → `scripts/deploy.sh` on `jesse-prod`. Live: https://jesselab.space/.
+| App | Subdomain | GitHub Actions rsync destination | What the server script publishes |
+| --- | --- | --- | --- |
+| Apex site (repo root) | `jesselab.space` | `/srv/web/home/repo/` | `/srv/web/home/site/` |
+| `apps/training` | `training.jesselab.space` | `/srv/web/training/repo/` | `/srv/web/training/site/` |
+| `apps/api` | `api.jesselab.space` | `/srv/jesse-api/repo/` | systemd `jesse-api` + `jesse-agent-worker` (uvicorn on 127.0.0.1:8000) |
+| `apps/journal` | `journal.jesselab.space` | `/srv/web/journal/repo/` | `/srv/web/journal/site/` |
+| `apps/inspiration` | `inspiration.jesselab.space` | `/srv/web/inspiration/repo/` | `/srv/web/inspiration/site/` (project pages live in `/srv/web/inspiration/state/`) |
 
-Layout on the box:
+Server-side paths, nginx vhosts and systemd units are **unchanged** by this merge. Each workflow rsyncs only that app's folder (or, for the apex site, a staged set of site files — never the whole monorepo) into the same destination the old repo used. `deploy.sh` and the unit files inside each app still assume those paths.
 
-- `/srv/web/home/repo/` — full git tree (rsync target)
-- `/srv/web/home/site/` — what nginx serves (only public assets — html/css/js/svg/png/jpg/ico/webmanifest)
-- `nginx/jesselab.space.conf` → `/etc/nginx/sites-available/jesselab.space` (apex-only block)
+## Deploy flow
 
-The wildcard `*.jesselab.space` catch-all is owned separately (Phase 1.3) — this block matches the apex via more-specific `server_name jesselab.space` so it wins for the apex.
+- Workflows live at the repo root, one per app: `deploy-web.yml`, `deploy-training.yml`, `deploy-api.yml`, `deploy-journal.yml`, `deploy-inspiration.yml`.
+- They trigger only on **push to `main`** (with a `paths:` filter for that app) or via `workflow_dispatch`.
+- Every job also has `if: github.ref == 'refs/heads/main'`, so a manual dispatch from any other branch (including `monorepo-merge`) will not deploy.
+- Nested `.github/workflows/` directories that arrived with the imported apps were removed from this branch so only the root workflows can run. (GitHub Actions anyway only reads workflows at the repository root.)
+- A push to `main` that only changes one app deploys only that app.
+- After rsync, the runner SSHes to `jesse-prod` and runs that app's `scripts/deploy.sh` (nginx reload, static publish, and for the API: venv, alembic, systemd restart, health check).
 
-## GH Actions secrets
+Do not merge this branch to `main` until you have reviewed it and are ready for these workflows to become the deploy path. The original repositories will keep deploying themselves until they are archived.
 
-| Name | Value |
-|---|---|
-| `SSH_PRIVATE_KEY` | private half of the deploy key (separate from personal_api's) |
-| `SSH_HOST` | `84.235.161.26` |
-| `SSH_USER` | `deploy` |
+## Secrets to copy
 
-## Auth
+All five of the old repositories use the same secret *names*:
 
-`app.js` calls `https://api.jesselab.space/v1/me` with `credentials: 'include'`. The session cookie is shared via the `.jesselab.space` cookie domain so signing in on the API drops a cookie this site reads. Sign-in button links to `/v1/auth/google/login?next=https://jesselab.space/`. Locally: API at `:8000`, this at `:8001`; `app.js` switches API base on `localhost` hostname.
+- `SSH_HOST`
+- `SSH_PRIVATE_KEY`
+- `SSH_USER`
 
-For the redirect to work in prod the API needs `https://jesselab.space` in `ALLOWED_REDIRECT_ORIGINS` and `DEFAULT_POST_LOGIN_URL=https://jesselab.space/` (one-time `/etc/jesse/api.env` edit on `jesse-prod`, separate from this repo).
+`personal_web` already has all three, so **no new secret names need to be created** on this repo. Before cutting over, confirm (in the GitHub UI, do not paste values) that those three secrets still point at the same host, user and deploy key the other repos use. If any of them differ, update the `personal_web` secrets to the values that currently work for that app.
 
-## Shell — shared design system
+App runtime secrets (for example `/etc/jesse/api.env` on the server: `DATABASE_URL` and similar) stay on the server and are not GitHub Actions secrets.
 
-`shell/` holds `shell.css`, `shell.js`, and self-hosted Geist fonts. The
-shell is consumed by every web surface under `Jesse-vdR/` (apex itself,
-training, journal, inspiration). Each subdomain serves it from its own
-origin via an nginx `alias` to this repo's deployed `shell/` directory.
+## Cutover notes (do this only after merging to main)
 
-- Spec + tokens: `Jesse-vdR/Jesse:docs/design-system.md`.
-- Visual style guide: open `https://jesselab.space/shell/shell-test.html`
-  after deploy to see every component in context.
-- Helper tests: `node shell/shell.test.mjs` from this repo's root.
+These are not done on this branch:
 
-Apex itself does NOT yet consume the shell — that migration is its own
-follow-up. The shell ships first; apps adopt it one by one.
+- Archive or make private the old public repos (`training-app`, `personal_api`, `journal_app`, `inspiration_app`) once you are happy with the merge. Optionally also make `personal_web` private, since it now contains the API.
+- Disable or delete the deploy workflows on the old repos so a stray push cannot fight this repo for the same server directories.
+- No nginx, systemd or `/srv/...` path changes are required if you keep rsyncing into the existing destinations. If you later switch the server to a single monorepo checkout, you would need to update:
+  - `WorkingDirectory=` in `systemd/jesse-api.service` and `jesse-agent-worker.service` (today `/srv/jesse-api/repo`)
+  - `WorkingDirectory=` in `systemd/inspiration-agent.service` (today `/srv/web/inspiration/repo/agent`)
+  - the `REPO` / `REPO_DIR` / `APP_DIR` paths in each `scripts/deploy.sh`
+  - any manual deploy helpers such as `apps/api/scripts/manual-deploy.sh`
+- Unmerged feature branches still live on the original remotes and were **not** imported (this branch uses each repo's `origin/main` only). The ones that look like leftover PR branches can stay on the old remotes; `personal_api`'s `api/training-events-stage-pass-schema` may contain work that never landed on `main` and should be checked before those remotes go away.
+
+## History
+
+Each app was imported with `git subtree add`, so `git log -- apps/training` (and the same for `api`, `journal`, `inspiration`) shows the original commit history.

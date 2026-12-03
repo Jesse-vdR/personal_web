@@ -1,3 +1,5 @@
+> **Legacy / archive candidate.** This app was imported from `journal_app` so its history is not lost. Journaling now happens in Grok Bot; this tree can be archived after the monorepo merge is accepted.
+>
 # Journal
 
 Minimal mobile-first PWA for journaling — text + voice. Posts to `personal_api` (`api.jesselab.space`) and stores entries in Postgres on `jesse-prod`.

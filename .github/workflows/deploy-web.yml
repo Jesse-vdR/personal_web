@@ -1,0 +1,74 @@
+name: deploy-web
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'app.js'
+      - 'style.css'
+      - 'profile.html'
+      - 'package.json'
+      - 'shell/**'
+      - 'nginx/**'
+      - 'scripts/deploy.sh'
+      - '.github/workflows/deploy-web.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-jesse-prod-web
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    # Guard: never deploy from a non-main branch, including manual workflow_dispatch.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      - name: Stage site files
+        run: |
+          mkdir -p /tmp/web-deploy
+          rsync -a \
+            --include='/index.html' \
+            --include='/app.js' \
+            --include='/style.css' \
+            --include='/profile.html' \
+            --include='/package.json' \
+            --include='/shell/' \
+            --include='/shell/***' \
+            --include='/nginx/' \
+            --include='/nginx/***' \
+            --include='/scripts/' \
+            --include='/scripts/***' \
+            --exclude='*' \
+            ./ /tmp/web-deploy/
+
+      - name: Rsync site files
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          rsync -az --delete \
+            -e "ssh -i ~/.ssh/id_ed25519" \
+            /tmp/web-deploy/ "$SSH_USER@$SSH_HOST:/srv/web/home/repo/"
+
+      - name: Run deploy.sh
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          ssh -i ~/.ssh/id_ed25519 "$SSH_USER@$SSH_HOST" \
+            "bash /srv/web/home/repo/scripts/deploy.sh"

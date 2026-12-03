@@ -1,8 +1,11 @@
-name: deploy
+name: deploy-api
 
 on:
   push:
     branches: [main]
+    paths:
+      - 'apps/api/**'
+      - '.github/workflows/deploy-api.yml'
   workflow_dispatch:
 
 concurrency:
@@ -11,12 +14,13 @@ concurrency:
 
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: Stamp commit SHA
-        run: git rev-parse --short HEAD > app/version.txt
+        run: git rev-parse --short HEAD > apps/api/app/version.txt
 
       - name: Configure SSH
         env:
@@ -29,7 +33,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
 
-      - name: Rsync working tree
+      - name: Rsync API
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
@@ -41,7 +45,7 @@ jobs:
             --exclude '.venv' \
             --exclude 'venv' \
             -e "ssh -i ~/.ssh/id_ed25519" \
-            ./ "$SSH_USER@$SSH_HOST:/srv/jesse-api/repo/"
+            apps/api/ "$SSH_USER@$SSH_HOST:/srv/jesse-api/repo/"
 
       - name: Run deploy.sh
         env:

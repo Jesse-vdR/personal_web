@@ -1,3 +1,5 @@
+> **Legacy / archive candidate.** This app was imported from `inspiration_app` so its history is not lost. It is a candidate to retire; keep the tree until the monorepo merge is accepted and the old repo is archived.
+>
 # inspiration_app
 
 Per-project inspiration feed at `inspiration.jesselab.space/<slug>`. Content is sent via Telegram, routed by an agent on `jesse-prod`, and committed back to this repo as static HTML — see [Jesse-vdR/inspiration_app#1](https://github.com/Jesse-vdR/inspiration_app/issues/1) for the full epic.
