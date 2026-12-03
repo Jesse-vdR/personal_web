@@ -1,0 +1,15 @@
+[Unit]
+Description=Inspiration agent — drains intake queue and writes per-project HTML
+After=network-online.target jesse-api.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=deploy
+Group=deploy
+WorkingDirectory=/srv/web/inspiration/repo/agent
+EnvironmentFile=-/etc/jesse/api.env
+ExecStart=/opt/inspiration-agent/venv/bin/python runner.py
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=inspiration-agent

@@ -1,0 +1,36 @@
+<!--
+  Read-only seed copied by the agent runner on first intake to a new slug.
+  Source path: /srv/web/inspiration/repo/projects/_template/index.html
+  Dest path:   /srv/web/inspiration/state/projects/<slug>/index.html
+  Replace __SLUG__ with the project slug when copying. Newest entries go at
+  the top of the feed (immediately under <main>). Claude rewrites the dest
+  file on each subsequent intake.
+-->
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0b10">
+  <title>__SLUG__ · inspiration</title>
+  <link rel="icon" type="image/png" href="/icon-192.png">
+  <link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+  <header class="proj-head">
+    <a class="proj-back" href="/" title="Back to inspiration">
+      <span class="back-arrow" aria-hidden="true">←</span>
+      <span class="back-label">inspiration</span>
+    </a>
+    <h1 class="proj-title">__SLUG__</h1>
+  </header>
+
+  <main>
+    <p class="entry-empty">no entries yet — send a Telegram message tagged <span class="mono">__SLUG__: …</span></p>
+  </main>
+
+  <footer class="proj-foot">
+    <a href="/">inspiration.jesselab.space</a>
+  </footer>
+</body>
+</html>
